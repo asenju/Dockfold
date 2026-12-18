@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>WindowFixture</string>
+<key>CFBundleIdentifier</key><string>app.dockfold.fixture</string>
+<key>CFBundleName</key><string>WindowFixture</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>

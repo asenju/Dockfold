@@ -1,0 +1,43 @@
+.DS_Store
+.codex/
+.build/
+.swiftpm/
+dist/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcarchive/
+*.dSYM/
+*.app/
+*.dmg
+*.pkg
+
+# Local configuration and signing material
+.env
+.env.*
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+*.keychain
+*.keychain-db
+*.mobileprovision
+*.provisionprofile
+
+# Local groups, Finder aliases, Dock backups and test captures
+Groups.json
+group.json
+Folders/
+Backups/
+Pins-*.plist
+com.apple.dock.plist
+*.alias
+*.log
+*.ips
+*.crash
+Screenshots/
+Screenshot*.png
+Screen Shot*.png
+Screen Recording*.mov
+codex-clipboard-*.png
