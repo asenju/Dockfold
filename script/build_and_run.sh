@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd -P)"
 BUNDLE="/Applications/Dockfold.app"
-EXE="$BUNDLE/Contents/MacOS/Dockfold"
+CONFIG=debug
 MODE="${1:-run}"
 
 case "$MODE" in
@@ -14,12 +14,21 @@ case "$MODE" in
     swiftc Tests/WindowFixture/main.swift -o "$fixture/MacOS/WindowFixture"
     DOCKFOLD_WINDOW_TEST=1 swift test
     exit 0 ;;
+  --package)
+    mkdir -p dist
+    stage="$(mktemp -d "$ROOT/dist/.package.XXXXXXXX")"
+    trap 'rm -rf "$stage"' EXIT
+    BUNDLE="$stage/Dockfold.app"
+    CONFIG=release
+    CODE_SIGN_IDENTITY=-
+    ;;
   run|--verify|--build|--debug|--logs|--telemetry) ;;
-  *) echo 'usage: ./script/build_and_run.sh [--build|--test|--verify|--debug|--logs|--telemetry]' >&2; exit 2 ;;
+  *) echo 'usage: ./script/build_and_run.sh [--build|--package|--test|--verify|--debug|--logs|--telemetry]' >&2; exit 2 ;;
 esac
 
 # Only quit the installed copy. One running from another folder is left alone.
-if [[ "$MODE" != --build ]]; then
+EXE="$BUNDLE/Contents/MacOS/Dockfold"
+if [[ "$MODE" != --build && "$MODE" != --package ]]; then
   while read -r pid; do
     if [[ "$(ps -p "$pid" -o comm=)" == "$EXE" ]]; then
       kill "$pid"
@@ -27,8 +36,8 @@ if [[ "$MODE" != --build ]]; then
   done < <(pgrep -x Dockfold || true)
 fi
 
-swift build --product Dockfold
-BIN="$(swift build --show-bin-path)"
+swift build -c "$CONFIG" --product Dockfold
+BIN="$(swift build -c "$CONFIG" --show-bin-path)"
 mkdir -p "$BUNDLE/Contents/"{MacOS,Resources}
 cp -f "$BIN/Dockfold" "$EXE.new"
 mv -f "$EXE.new" "$EXE"
@@ -40,6 +49,16 @@ IDENTITY="${CODE_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/de
 codesign --force --sign "${IDENTITY:--}" "$BUNDLE"
 codesign --verify --strict "$BUNDLE"
 case "$MODE" in
+  --package)
+    version="$(plutil -extract CFBundleShortVersionString raw -o - "$BUNDLE/Contents/Info.plist")"
+    zip="$ROOT/dist/Dockfold-$version-$(uname -m).zip"
+    if [[ -e "$zip" || -L "$zip" ]]; then echo "Move the existing ZIP first: $zip" >&2; exit 1; fi
+    ditto -c -k --sequesterRsrc --keepParent "$BUNDLE" "$stage/app.zip"
+    ditto -x -k "$stage/app.zip" "$stage/unpacked"
+    codesign --verify --strict "$stage/unpacked/Dockfold.app"
+    ln "$stage/app.zip" "$zip"
+    echo "$zip"
+    exit 0 ;;
   --build) echo "$BUNDLE"; exit 0 ;;
   --debug) exec lldb -- "$EXE" ;;
 esac
