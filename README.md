@@ -10,7 +10,7 @@ Click the Dockfold icon to open the list, or Control-click it to restore a windo
 
 You’ll need macOS 14 or later, Swift 5.10 or newer, and the macOS SDK.
 
-**The script replaces any existing copy at `/Applications/Dockfold.app`.** To compile without installing or opening the app, run `swift build`. To install and open Dockfold, run this command from the project directory.
+**The default install replaces any existing copy at `/Applications/Dockfold.app`.** To compile without installing or opening the app, run `swift build`. To install and open Dockfold, run this command from the project directory.
 
 ```sh
 ./script/build_and_run.sh
@@ -19,6 +19,8 @@ You’ll need macOS 14 or later, Swift 5.10 or newer, and the macOS SDK.
 Use `./script/build_and_run.sh --build` to install without quitting or opening the app. Use `--verify` to check that it stays running.
 
 The build signs with an Apple Development certificate when your keychain has one, so Accessibility access carries over to later builds. Without one it uses an ad hoc signature, and macOS asks you to grant access again after each rebuild. Set `CODE_SIGN_IDENTITY` to choose another identity, or to `-` for ad hoc.
+
+To test packaging without installing or opening Dockfold, run `./script/build_and_run.sh --package`. It builds for this Mac’s architecture, verifies the extracted app’s signature and saves a versioned ZIP in `dist/`. Move any existing ZIP with the same name before rerunning. The app is ad hoc signed and has no Apple notarization.
 
 ## Restore a minimized window
 
