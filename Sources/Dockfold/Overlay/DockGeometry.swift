@@ -127,7 +127,7 @@ struct DockPinLayout {
     let trailingUnits: CGFloat
     let preferredSize: CGFloat
     let recentApps: Bool
-    /// Running apps without a pin, when those are the only extra tiles.
+    /// Running apps without a pin. Handoff can add a tile without a process.
     var unpinned: Int?
 
     // Without Accessibility we only infer the pinned part. Finder occupies
@@ -142,11 +142,20 @@ struct DockPinLayout {
         let extra = max(0, width / estimate - fixed)
         let recentSeparator = recentApps && extra > 1.25 ? separator : 0
         var tiles = max(0, (extra - recentSeparator).rounded())
-        // The icon size only approximates the pitch: tiles are a little wider
-        // than their icons until a full Dock shrinks them, so the division can
-        // land a tile or two off. Prefer a direct count, unless it would need
-        // tiles wider than the Dock ever draws them.
-        if let unpinned, width / (fixed + CGFloat(unpinned)) <= preferredSize * 1.1 { tiles = CGFloat(unpinned) }
+        if let unpinned {
+            // The Dock adds 4 pt to the requested icon size, then shrinks
+            // tiles to fit. Once exposed, its depth also bounds the pitch
+            // (about 21.5 pt of padding, allowing 2 pt for measurement error).
+            let maxPitch = min(preferredSize + 4, fullDepth > 34 ? fullDepth - 21.5 + 2 : .infinity)
+            let running = CGFloat(unpinned)
+            // Prefer the process count. If that would stretch the tiles,
+            // try one extra Handoff tile before falling back to estimation.
+            if width / (fixed + running) <= maxPitch {
+                tiles = running
+            } else if width / (fixed + running + 1) <= maxPitch {
+                tiles = running + 1
+            }
+        }
         let units = fixed + recentSeparator + tiles
         let pitch = width / units
         guard (12...160).contains(pitch) else { return [] }

@@ -162,6 +162,34 @@ final class DockOverlayTests: XCTestCase {
         XCTAssertLessThan(layout.estimatedCells(width: 2011, fullDepth: 85)[4].length, 61 * 1.1)
     }
 
+    func testHandoffTileDoesNotStretchPinnedGroups() {
+        // Same pins and running apps in both captures. Handoff adds one
+        // tile after the pins without launching another Mac application.
+        var pins = (0..<20).map { DockPinLayout.Pin(path: "/\($0).app", units: 1) }
+        for index in [3, 14, 17, 19, 23] { pins.insert(.init(path: nil, units: 0.5), at: index) }
+        var layout = DockPinLayout(pins: pins, trailingUnits: 2, preferredSize: 61,
+                                   recentApps: false, unpinned: 0)
+        let groups = [group(.violet, "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"),
+                      group(.mint, "13", "14"), group(.blue, "16", "17", "18")]
+        // Check both ends of all three groups, including during auto-hide
+        // reveal when the full depth isn't known yet.
+        for (width, depth, pitch) in [(1768.0, 87.0, 65.0), (1818.0, 86.0, 64.47)] {
+            for fullDepth in [0, depth] {
+                let cells = layout.estimatedCells(width: width, fullDepth: fullDepth)
+                let spans = DockBand.spans(cells: cells, groups: groups)
+                XCTAssertEqual(spans.count, 3)
+                for (span, bounds) in zip(spans, [(4.625, 14.625), (15.125, 17.125), (19.125, 22.125)]) {
+                    XCTAssertEqual(span.start, bounds.0 * pitch, accuracy: 1)
+                    XCTAssertEqual(span.end, bounds.1 * pitch, accuracy: 1)
+                }
+            }
+        }
+        // A crowded Dock can fit under the requested size even with the
+        // wrong count. Its settled depth distinguishes two extras from three.
+        layout.unpinned = 2
+        XCTAssertEqual(layout.estimatedCells(width: 1828, fullDepth: 82)[4].length, 60.47, accuracy: 0.05)
+    }
+
     @MainActor
     func testPanelTranslatesOffscreenWithoutResizing() throws {
         guard ProcessInfo.processInfo.environment["DOCKFOLD_WINDOW_TEST"] == "1" else {
