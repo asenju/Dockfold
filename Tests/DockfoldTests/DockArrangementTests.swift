@@ -59,23 +59,123 @@ final class DockArrangementTests: XCTestCase {
         XCTAssertEqual(types(back), ["Mail", "spacer-tile", "Browser", "small-spacer-tile", "Editor", "Shell", "small-spacer-tile", "Chat"])
     }
 
-    func testUndoReadsTheNewestPinBackup() throws {
+    func testSavedPinsListNewestFirstAndMarkTheOriginal() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        XCTAssertNil(DockArrangement.lastBackup(in: folder))
+        XCTAssertTrue(DockArrangement.saved(in: folder).isEmpty)
+        XCTAssertTrue(DockArrangement.saved(in: folder.appending(path: "Missing")).isEmpty)
         let pins = ["persistent-apps": [pin("Editor")], "persistent-others": [Tile]()]
-        for (name, age) in [("Pins-old.plist", -90.0), ("Pins-new.plist", -10.0), ("Notes.plist", 0)] {
+        // The names version 1.0.0 gives its backups, plus files that aren't backups.
+        let names = (0..<12).map { _ in "Pins-\(UUID().uuidString).plist" }
+        for (index, name) in (names + ["Notes.plist", "Pins-notes.txt"]).enumerated() {
             let url = folder.appending(path: name)
             try PropertyListSerialization.data(fromPropertyList: pins, format: .binary, options: 0).write(to: url)
-            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: age)], ofItemAtPath: url.path)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: Double(index - 100))], ofItemAtPath: url.path)
         }
-        let last = try XCTUnwrap(DockArrangement.lastBackup(in: folder))
-        XCTAssertEqual(last.url.lastPathComponent, "Pins-new.plist")
-        XCTAssertTrue(NSDictionary(dictionary: try DockArrangement.pins(in: last.url)).isEqual(to: pins))
+        let saved = DockArrangement.saved(in: folder)
+        XCTAssertEqual(saved.map(\.url.lastPathComponent), names.reversed())
+        XCTAssertEqual(saved.filter(\.original).map(\.url.lastPathComponent), [names[0]])
+        XCTAssertTrue(NSDictionary(dictionary: try DockArrangement.pins(in: saved[0].url)).isEqual(to: pins))
         let broken = folder.appending(path: "Pins-broken.plist")
         try PropertyListSerialization.data(fromPropertyList: ["persistent-apps": [pin("Editor")]], format: .binary, options: 0).write(to: broken)
         XCTAssertThrowsError(try DockArrangement.pins(in: broken))
+    }
+
+    @MainActor
+    func testOriginalDockComesBackAfterManyChanges() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let original = ["persistent-apps": ["Browser", "Editor", "Notes", "Shell"].map(pin), "persistent-others": [Tile]()]
+        var pins = original
+        var restarts = 0
+        var savedBeforeWrite: [Int] = []
+        let dock = DockArrangement.Dock(backups: folder, read: { pins }, save: { changes in
+            savedBeforeWrite.append(DockArrangement.saved(in: folder).count)
+            pins.merge(changes) { $1 }
+            return true
+        }, restart: { { restarts += 1; return true } })
+
+        for gap in [DockGap.narrow, .wide, .off] {
+            try DockArrangement(pins: pins, groups: [group("Editor", "Shell")], folderRoot: root, gap: gap).apply(to: dock)
+        }
+        let arranged = pins
+        XCTAssertEqual(DockArrangement.saved(in: folder).count, 3)
+
+        let first = try XCTUnwrap(DockArrangement.saved(in: folder).last)
+        XCTAssertTrue(first.original)
+        try DockArrangement.restore(first.url, to: dock)
+        XCTAssertTrue(NSDictionary(dictionary: pins).isEqual(to: original))
+        // The arranged pins were saved before the restore, so it can be undone.
+        XCTAssertTrue(NSDictionary(dictionary: try DockArrangement.pins(in: DockArrangement.saved(in: folder)[0].url)).isEqual(to: arranged))
+        XCTAssertThrowsError(try DockArrangement.restore(first.url, to: dock))
+        XCTAssertEqual(DockArrangement.saved(in: folder).count, 4)
+
+        for _ in 0..<20 { try DockArrangement.restore(DockArrangement.saved(in: folder)[0].url, to: dock) }
+        XCTAssertEqual(DockArrangement.saved(in: folder).last?.url, first.url)
+        XCTAssertEqual(savedBeforeWrite, Array(1...24))
+        XCTAssertEqual(restarts, 24)
+    }
+
+    func testPreviewNamesEveryUnpinnedAppAndPinsItWithItsGroup() throws {
+        let pins = ["persistent-apps": ["Browser", "Editor", "Mail"].map(pin), "persistent-others": [Tile]()]
+        let groups = [group("Notes", "Editor", "Shell"), group("Chat", "Calls")]
+        XCTAssertThrowsError(try DockArrangement(pins: pins, groups: groups, folderRoot: root)) { error in
+            for app in ["Notes", "Shell", "Chat", "Calls"] { XCTAssertTrue(error.localizedDescription.contains(app), app) }
+        }
+        let plan = try DockArrangement(pins: pins, groups: groups, folderRoot: root, pinning: true)
+        XCTAssertEqual(plan.unpinned.map(\.name), ["Notes", "Shell", "Chat", "Calls"])
+        XCTAssertTrue(NSDictionary(dictionary: plan.before).isEqual(to: pins))
+        let placed = plan.after["persistent-apps"]!.map { tile -> String in
+            let data = tile["tile-data"] as! Tile
+            let url = (data["file-data"] as? Tile)?["_CFURLString"] as? String
+            return data["bundle-identifier"] as? String ?? url ?? tile["tile-type"] as! String
+        }
+        XCTAssertEqual(placed, ["Browser", "small-spacer-tile", "Editor", "file:///test/Notes.app/", "file:///test/Shell.app/",
+                                "small-spacer-tile", "Mail", "small-spacer-tile", "file:///test/Chat.app/", "file:///test/Calls.app/"])
+        XCTAssertEqual(plan.addedGaps, 3)
+        let again = try DockArrangement(pins: plan.after, groups: groups, folderRoot: root)
+        XCTAssertFalse(again.changed)
+        XCTAssertTrue(again.unpinned.isEmpty)
+    }
+
+    func testPinningRefusesFinderRepeatsCopiesAndMissingApps() throws {
+        let pins = ["persistent-apps": [pin("Editor")], "persistent-others": [Tile]()]
+        XCTAssertThrowsError(try DockArrangement(pins: pins, groups: [group("Notes"), group("Notes")], folderRoot: root, pinning: true))
+
+        // Finder is always in the Dock without a pin of its own.
+        XCTAssertThrowsError(try DockArrangement(pins: pins, groups: [group("com.apple.finder")], folderRoot: root, pinning: true))
+
+        // Already in the Dock from another path. A second icon would be a surprise.
+        let elsewhere: Tile = ["tile-type": "file-tile", "tile-data": [
+            "bundle-identifier": "Notes", "file-data": ["_CFURLString": "file:///other/Notes.app/", "_CFURLStringType": 15]]]
+        XCTAssertThrowsError(try DockArrangement(pins: ["persistent-apps": [elsewhere], "persistent-others": []],
+                                                 groups: [group("Notes")], folderRoot: root, pinning: true)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("different location"))
+        }
+
+        XCTAssertThrowsError(try DockArrangement.planned(for: [group("Editor", "Notes", "Shell")], pins: pins, pinning: true)) { error in
+            XCTAssertTrue(error.localizedDescription.hasPrefix("Couldn’t find"))
+            for app in ["Notes", "Shell"] { XCTAssertTrue(error.localizedDescription.contains(app), app) }
+        }
+    }
+
+    @MainActor
+    func testDockAppsBecomeGroupChoices() async throws {
+        func file(_ path: String, type: String = "file-tile") -> Tile {
+            ["tile-type": type, "tile-data": ["file-data": ["_CFURLString": path, "_CFURLStringType": 15]]]
+        }
+        let calendar = file("file:///System/Applications/Calendar.app/")
+        let pins = ["persistent-apps": [calendar, ["tile-type": "spacer-tile", "tile-data": Tile()], file("file:///test/Gone.app/"),
+                                        file("file:///System/Applications/Calculator.app/"), calendar],
+                    "persistent-others": [file("file:///System/Applications/", type: "directory-tile")]]
+        let choices = DockArrangement.apps(in: pins)
+        XCTAssertEqual(choices.map(\.name), ["Calendar", "Calculator"])
+        // A choice is the same app the file picker would add, and it matches its pin.
+        var picked = AppGroup(name: "Tools", tint: .blue, apps: [])
+        picked.add([URL(fileURLWithPath: "/System/Applications/Calculator.app")])
+        XCTAssertEqual(picked.apps, [choices[1]])
+        XCTAssertTrue(try DockArrangement(pins: pins, groups: [picked], folderRoot: root).unpinned.isEmpty)
     }
 
     func testOnlyMatchingFolderIsUnpinned() throws {

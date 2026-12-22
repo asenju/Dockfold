@@ -6,6 +6,12 @@ Group related apps in the macOS Dock with colored outlines. Each icon stays clic
 
 Click the Dockfold icon to open the list, or Control-click it to restore a window or launch a grouped app from the menu.
 
+## Download
+
+[Download Dockfold 1.0.0](https://github.com/asenju/Dockfold/releases/tag/v1.0.0) for Apple silicon Macs with macOS 14 or later. Unzip it and move Dockfold to Applications.
+
+Apple hasn’t notarized this build, so macOS blocks it the first time and says it can’t verify that Dockfold is free of malware. Close that message, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. macOS asks you to confirm once more, then opens Dockfold.
+
 ## Build and run
 
 You’ll need macOS 14 or later, Swift 5.10 or newer, and the macOS SDK.
@@ -41,15 +47,15 @@ Choose **Dockfold > Settings** (Command-comma) or click the gear in the Dockfold
 - **Show group names on hover** shows a group’s name by the Dock while the pointer is over the group.
 - **Gap between groups** lets you choose no gap, a narrow gap or a wide gap. Choose **Arrange Dock** to preview the change, then **Apply spacing** to update your pins.
 - **Arrange the Dock after editing a group** applies the layout each time you save or remove a group. It is off at first because it restarts the Dock.
-- **Undo the last arrangement** restores the pins Dockfold backed up before its last change. Anything you pinned or removed since then changes back too. Dockfold backs up the current pins first, so choosing Undo again brings the arrangement back.
+- **Restore an earlier Dock** lists the pins Dockfold backed up before each change, by date. The oldest is **Before Dockfold**, your Dock before Dockfold first changed it. Anything you pinned or removed since the date you pick changes back too. Dockfold backs up the current pins first, so you can undo a restore the same way.
 
 ## Group apps
 
-Choose **New group**, name it, pick one of the six colors or any other from the color well, and drop applications from Finder into the editor. You can also use **Add apps**. On Macs with Codex, Claude or T3 Code installed, the starter group includes the apps Dockfold can find.
+Choose **New group**, name it, pick one of the six colors or any other from the color well, and tick apps under **In your Dock**. For apps outside the Dock, drop them from Finder into the editor or use **Add apps**. On Macs with Codex, Claude or T3 Code installed, the starter group includes the apps Dockfold can find.
 
-To keep every icon visible on the app side, pin the apps individually first. Choose **Arrange Dock** and review the groups. **Apply spacing** places each group at its first pinned app, maintains the order of its members and sets the gap beside each group to the width chosen in Settings. The gap is narrow unless you change it. It unpins matching Dockfold folder shortcuts from the file side. Each app can belong to one group when arranging the Dock.
+Choose **Arrange Dock** and review the groups. If some of their apps aren't pinned yet, the preview lists them all, and **Pin these too** adds them to the end of their group in the same change. **Apply spacing** places each group at its first pinned app, maintains the order of its members and sets the gap beside each group to the width chosen in Settings. The gap is narrow unless you change it. It unpins matching Dockfold folder shortcuts from the file side. Each app can belong to one group when arranging the Dock.
 
-This uses an undocumented macOS spacer setting. Dockfold backs up the two pin lists in `~/Library/Application Support/Dockfold/Backups/` before writing changes and briefly restarting the Dock. The layout stays in place when Dockfold quits. After editing a group or the gap width, choose **Arrange Dock** again. Gaps beside a group change to the chosen width. Other gaps stay in place. Drag any unwanted gap out of the Dock to remove it.
+This uses an undocumented macOS spacer setting. Dockfold backs up the two pin lists in `~/Library/Application Support/Dockfold/Backups/` before writing changes and briefly restarting the Dock. It never deletes a backup. The layout stays in place when Dockfold quits. After editing a group or the gap width, choose **Arrange Dock** again. Gaps beside a group change to the chosen width. Other gaps stay in place. Drag any unwanted gap out of the Dock to remove it.
 
 ### Colored outlines
 
@@ -73,7 +79,7 @@ App groups work without Accessibility. If you grant access, Dockfold reads minim
 
 With outlines enabled, Dockfold checks pointer movement near the screen edge and reads Dock window geometry to follow auto-hide. It doesn't save pointer activity, capture screen images or send data over the network.
 
-Dockfold stores group names, application paths, exported Finder aliases and pin backups under `~/Library/Application Support/Dockfold/`. Keep that folder private. **Apply spacing** and **Undo the last arrangement** can both change your Dock pins. If you turn on **Arrange the Dock after editing a group**, saving or removing a group can change them too.
+Dockfold stores group names, application paths, exported Finder aliases and pin backups under `~/Library/Application Support/Dockfold/`. Keep that folder private. **Apply spacing**, **Pin these too** and **Restore an earlier Dock** change your Dock pins. If you turn on **Arrange the Dock after editing a group**, saving or removing a group can change them too.
 
 If you report an issue, remove window titles, personal paths and unrelated app icons from any screenshots or logs you share.
 

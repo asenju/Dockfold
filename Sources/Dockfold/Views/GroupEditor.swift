@@ -4,12 +4,15 @@ import UniformTypeIdentifiers
 struct GroupEditor: View {
     @State var group: AppGroup
     let library: GroupStore
+    var dockApps: @MainActor () -> [AppLink] = { (try? DockArrangement.current()).map { DockArrangement.apps(in: $0) } ?? [] }
+    @State private var pinned: [AppLink] = []
     @State private var confirmRemove = false
     @State private var issue: String?
     @State private var hovering = false
     @Environment(\.dismiss) private var dismiss
 
     private var existing: Bool { library.groups.contains(where: { $0.id == group.id }) }
+    private var others: [AppLink] { group.apps.filter { app in !pinned.contains { $0.id == app.id } } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -32,14 +35,24 @@ struct GroupEditor: View {
                 }), supportsOpacity: false)
                 .labelsHidden().help("Choose any color")
             }
+            if !pinned.isEmpty {
+                Text("In your Dock").font(.headline)
+                ScrollView {
+                    VStack(spacing: 6) {
+                        ForEach(pinned) { app in dockRow(app) }
+                    }.padding(10)
+                }
+                .frame(maxHeight: 164).fixedSize(horizontal: false, vertical: true)
+                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+            }
             HStack {
-                Text("Apps").font(.headline)
+                Text(pinned.isEmpty ? "Apps" : "Other apps").font(.headline)
                 Spacer()
                 Button("Add apps…") { chooseApps() }
             }
             ScrollView {
                 VStack(spacing: 6) {
-                    ForEach(group.apps) { app in
+                    ForEach(others) { app in
                         HStack {
                             AppIcon(url: app.url, size: 28)
                             Text(app.name).lineLimit(1)
@@ -52,9 +65,9 @@ struct GroupEditor: View {
                     }
                     Text("Drop apps here from Finder").font(.callout).foregroundStyle(.secondary)
                         .padding(.vertical, 12)
-                }.padding(10)
+                }.padding(10).frame(maxWidth: .infinity)
             }
-            .frame(height: 164)
+            .frame(height: pinned.isEmpty ? 164 : 100)
             .background(group.tint.color.opacity(hovering ? 0.22 : 0.07), in: .rect(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(group.tint.color.opacity(0.45), style: StrokeStyle(dash: [5, 4])))
             .dropDestination(for: URL.self) { urls, _ in
@@ -88,9 +101,26 @@ struct GroupEditor: View {
             }
         }
         .padding(22).frame(width: 378)
+        .onAppear { pinned = dockApps() }
         .alert("Couldn’t save group", isPresented: Binding(
             get: { issue != nil }, set: { if !$0 { issue = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(issue ?? "") }
+    }
+
+    private func dockRow(_ app: AppLink) -> some View {
+        Toggle(isOn: Binding(get: { group.apps.contains { $0.id == app.id } }, set: { on in
+            if on { group.apps.append(app) } else { group.apps.removeAll { $0.id == app.id } }
+        })) {
+            HStack {
+                AppIcon(url: app.url, size: 22)
+                Text(app.name).lineLimit(1).layoutPriority(1)
+                Spacer()
+                if let other = library.groups.first(where: { $0.id != group.id && $0.apps.contains { $0.id == app.id } }) {
+                    Text("In \(other.name)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
+        .toggleStyle(.checkbox)
     }
 
     private func chooseApps() {

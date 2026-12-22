@@ -1,9 +1,10 @@
 import AppKit
 import ApplicationServices
 
-struct DockMeasurements {
+struct DockMeasurements: Equatable {
     var ids: Set<Int> = []
     var edge = DockEdge.bottom
+    var autohide = false
     var pins: DockPinLayout?
     var exact: ExactTiles?
 
@@ -19,6 +20,7 @@ struct DockMeasurements {
             CFPreferencesCopyAppValue(key as CFString, "com.apple.dock" as CFString)
         }
         value.edge = DockEdge(rawValue: setting("orientation") as? String ?? "") ?? .bottom
+        value.autohide = setting("autohide") as? Bool ?? false
         if trusted { value.exact = ExactTiles.read(pid: pid) }
         guard let apps = setting("persistent-apps") as? [[String: Any]],
               let files = setting("persistent-others") as? [[String: Any]] else { return value }
@@ -43,7 +45,7 @@ struct DockMeasurements {
     }
 }
 
-struct ExactTiles {
+struct ExactTiles: Equatable {
     let list: CGRect
     let items: [DockCell]
 

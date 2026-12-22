@@ -15,6 +15,7 @@ final class DockOutlines {
     private var measurements = DockMeasurements()
     private var previous: DockBand?
     private var motion = DockMotion()
+    private var pace = DockPace()
     private var spans: [OutlineSpan] = []
     private var displayedDepth: CGFloat?
     private var lastFullDepth: CGFloat = 0
@@ -28,6 +29,7 @@ final class DockOutlines {
     private var needsLayout = true
     private var timer: Timer?
     private var mouseMonitor: Any?
+    private var appsObserver: NSKeyValueObservation?
     private var screenFrames: [CGRect] = []
     private var trackingActivity: NSObjectProtocol?
 
@@ -35,7 +37,37 @@ final class DockOutlines {
         self.groups = groups
     }
 
-    func start() { tick() }
+    func start() {
+        // The list of running apps includes the Dock itself. App launch
+        // notifications leave it out.
+        appsObserver = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
+            Task { @MainActor in self?.wake() }
+        }
+        let centers: [(NotificationCenter, Notification.Name)] = [
+            (NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification),
+            (.default, NSApplication.didChangeScreenParametersNotification),
+            (.default, UserDefaults.didChangeNotification),
+            (DistributedNotificationCenter.default(), Notification.Name("com.apple.dock.prefchanged"))
+        ]
+        for (center, name) in centers {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.wake() }
+            }
+        }
+        tick()
+    }
+
+    /// Look at the Dock now, and often enough for the next few seconds to
+    /// catch a change that is still on its way.
+    func wake() {
+        pace.wake(at: ProcessInfo.processInfo.systemUptime)
+        nextRead = 0
+        schedule(after: 0)
+    }
+
+    private var windowOpen: Bool {
+        NSApp.windows.contains { $0.styleMask.contains(.titled) && $0.occlusionState.contains(.visible) }
+    }
 
     private func nearEdge(_ screens: [CGRect]) -> Bool {
         let pointer = NSEvent.mouseLocation
@@ -70,7 +102,7 @@ final class DockOutlines {
         // Wake on crossing the edge zone, without waiting for a timer or
         // retaining mouse events. The timer also works over our own windows.
         if mouseMonitor == nil {
-            mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
+            mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, self.trackingActivity == nil,
                           self.nearEdge(self.screenFrames) != self.wasNearby else { return }
@@ -126,6 +158,8 @@ final class DockOutlines {
                 row?.start != band.start || row?.length != band.length {
                 row = band
                 needsLayout = true
+                // At rest the next read can be seconds away. Take it once the Dock settles.
+                if !nearby { nextRead = 0 }
                 motion = DockMotion()
                 lastFullDepth = 0
             }
@@ -167,7 +201,9 @@ final class DockOutlines {
             hide()
         }
         // Count sampling and presentation time toward the frame budget.
-        let period: TimeInterval = now < fastUntil ? 1.0/120 : (nearby ? 1.0/60 : 0.08)
+        let period = pace.interval(at: now, moving: now < fastUntil, nearby: nearby,
+                                   unseen: measurements.ids.isEmpty || windowOpen,
+                                   visible: band != nil, autohide: measurements.autohide)
         let spent = ProcessInfo.processInfo.systemUptime - now
         schedule(after: max(0.001, period - spent))
     }
@@ -200,9 +236,11 @@ final class DockOutlines {
             let sample = await Task.detached(priority: .utility) {
                 DockMeasurements.read(pid: pid, trusted: trusted, running: running)
             }.value
+            reading = false
+            guard sample != measurements else { return }
             measurements = sample
             needsLayout = true
-            reading = false
+            schedule(after: 0)
         }
     }
 

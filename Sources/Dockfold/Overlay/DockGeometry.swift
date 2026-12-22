@@ -118,8 +118,8 @@ struct OutlineRect: Equatable {
     var edge = DockEdge.bottom
 }
 
-struct DockPinLayout {
-    struct Pin {
+struct DockPinLayout: Equatable {
+    struct Pin: Equatable {
         let path: String?
         let units: CGFloat
     }

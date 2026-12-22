@@ -14,12 +14,7 @@ struct SettingsView: View {
     @AppStorage(DockArrangement.autoPreference) private var arrangeAfterEdits = false
     @State private var opensAtLogin = false
     @State private var problem: String?
-    @State private var backup: Backup?
-
-    private struct Backup {
-        let url: URL
-        let date: Date
-    }
+    @State private var choosingBackup = false
 
     var body: some View {
         Form {
@@ -73,27 +68,17 @@ struct SettingsView: View {
                     Text("With no gap, the outlines keep groups apart.")
                 }
                 LabeledContent {
-                    Button("Undo…") {
-                        if let last = DockArrangement.lastBackup() {
-                            backup = Backup(url: last.url, date: last.date)
+                    Button("Restore…") {
+                        if DockArrangement.saved().isEmpty {
+                            problem = "Dockfold hasn’t changed your Dock yet, so there is nothing to restore."
                         } else {
-                            problem = "Dockfold hasn’t changed your Dock yet, so there is nothing to undo."
+                            choosingBackup = true
                         }
                     }
-                    .alert("Undo the last arrangement?", isPresented: Binding(
-                        get: { backup != nil }, set: { if !$0 { backup = nil } }
-                    ), presenting: backup) { backup in
-                        Button("Restore") {
-                            do { try DockArrangement.restore(backup.url) }
-                            catch { problem = error.localizedDescription }
-                        }
-                        Button("Cancel", role: .cancel) {}
-                    } message: { backup in
-                        Text("Dockfold will put your pinned apps and folders back the way they were on \(backup.date.formatted(date: .abbreviated, time: .shortened)) and restart the Dock. Anything you pinned or removed since then changes back too.")
-                    }
+                    .sheet(isPresented: $choosingBackup) { BackupList(backups: DockArrangement.saved()) }
                 } label: {
-                    Text("Undo the last arrangement")
-                    Text("Restores the pins Dockfold saved before its last change.")
+                    Text("Restore an earlier Dock")
+                    Text("Dockfold saves your pins before each change, starting with your original Dock.")
                 }
             }
         }

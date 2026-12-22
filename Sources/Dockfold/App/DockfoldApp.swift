@@ -75,7 +75,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         updatePresence()
         trackCount()
-        library.changed = { [weak self] in self?.arrangeAfterEdit() }
+        library.changed = { [weak self] in
+            self?.outlines.wake()
+            self?.arrangeAfterEdit()
+        }
         stack.start()
         outlines.start()
         quiet = Self.launchedAtLogin(NSAppleEventManager.shared().currentAppleEvent)
