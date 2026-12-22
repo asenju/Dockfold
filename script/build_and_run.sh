@@ -41,6 +41,8 @@ BIN="$(swift build -c "$CONFIG" --show-bin-path)"
 mkdir -p "$BUNDLE/Contents/"{MacOS,Resources}
 cp -f "$BIN/Dockfold" "$EXE.new"
 mv -f "$EXE.new" "$EXE"
+# Debug records hold the folder names of the Mac that built the app.
+if [[ "$MODE" == --package ]]; then xcrun strip -S "$EXE"; fi
 cp Resources/Info.plist "$BUNDLE/Contents/Info.plist"
 cp Resources/Dockfold.icns "$BUNDLE/Contents/Resources/"
 # A certificate keeps the Accessibility grant across rebuilds. Ad hoc signing resets it.

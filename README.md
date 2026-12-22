@@ -8,7 +8,7 @@ Click the Dockfold icon to open the list, or Control-click it to restore a windo
 
 ## Download
 
-[Download Dockfold 1.0.0](https://github.com/asenju/Dockfold/releases/tag/v1.0.0) for Apple silicon Macs with macOS 14 or later. Unzip it and move Dockfold to Applications.
+[Download Dockfold 1.1.0](https://github.com/asenju/Dockfold/releases/tag/v1.1.0) for Apple silicon Macs with macOS 14 or later. Unzip it and move Dockfold to Applications.
 
 Apple hasn’t notarized this build, so macOS blocks it the first time and says it can’t verify that Dockfold is free of malware. Close that message, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. macOS asks you to confirm once more, then opens Dockfold.
 
