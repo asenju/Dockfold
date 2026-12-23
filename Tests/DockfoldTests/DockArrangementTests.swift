@@ -139,7 +139,24 @@ final class DockArrangementTests: XCTestCase {
         XCTAssertTrue(again.unpinned.isEmpty)
     }
 
-    func testPinningRefusesFinderRepeatsCopiesAndMissingApps() throws {
+    @MainActor
+    func testPinningRequiresTheSavedAppAtItsPath() async throws {
+        let pins: DockArrangement.Pins = ["persistent-apps": [], "persistent-others": []]
+        let url = URL(fileURLWithPath: "/System/Applications/Calculator.app")
+        let calculator = try XCTUnwrap(AppLink.application(at: url))
+        var tools = AppGroup(name: "Tools", tint: .blue, apps: [calculator])
+        let plan = try DockArrangement.planned(for: [tools], pins: pins, pinning: true)
+        XCTAssertEqual(plan.unpinned, [calculator])
+
+        tools.apps = [AppLink(name: "Old App", url: url, bundleID: "test.old-app")]
+        XCTAssertThrowsError(try DockArrangement.planned(for: [tools], pins: pins, pinning: true)) { error in
+            guard case DockArrangement.Issue.gone(let names) = error else { return XCTFail("Unexpected error: \(error)") }
+            XCTAssertEqual(names, ["Old App"])
+        }
+    }
+
+    @MainActor
+    func testPinningRefusesFinderRepeatsCopiesAndMissingApps() async throws {
         let pins = ["persistent-apps": [pin("Editor")], "persistent-others": [Tile]()]
         XCTAssertThrowsError(try DockArrangement(pins: pins, groups: [group("Notes"), group("Notes")], folderRoot: root, pinning: true))
 

@@ -164,11 +164,15 @@ struct DockArrangement: Identifiable {
     static var backups: URL { URL.applicationSupportDirectory.appending(path: "Dockfold/Backups") }
 
     /// The arrangement for the Dock as it is now, with the gap chosen in Settings.
+    @MainActor
     static func planned(for groups: [AppGroup], pins: Pins? = nil, pinning: Bool = false) throws -> DockArrangement {
         let plan = try DockArrangement(pins: pins ?? current(), groups: groups,
                                        folderRoot: URL.applicationSupportDirectory.appending(path: "Dockfold/Folders"),
                                        gap: .current, pinning: pinning)
-        let gone = plan.unpinned.filter { !FileManager.default.fileExists(atPath: $0.url.path) }
+        let gone = plan.unpinned.filter { link in
+            guard let app = AppLink.application(at: link.url) else { return true }
+            return app.bundleID != link.bundleID
+        }
         guard gone.isEmpty else { throw Issue.gone(gone.map(\.name)) }
         return plan
     }
